@@ -1,0 +1,38 @@
+Description: Take the version from the package
+ debian/rules passes GLSLANG_VERSION to CMake.
+Author: The Blueberry Pie OS Authors
+Forwarded: not-needed
+Last-Update: 2026-12-23
+---
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -30,6 +30,8 @@
+ # LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
+ # ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ # POSSIBILITY OF SUCH DAMAGE.
++#
++# Modified 2026-12-23: takes GLSLANG_VERSION from the command line.
+ cmake_minimum_required(VERSION 3.22.1)
+ project(glslang)
+ 
+@@ -245,12 +247,17 @@ set(GLSLANG_GENERATED_INCLUDEDIR "${CMAK
+ ################################################################################
+ # Build version information generation
+ ################################################################################
+-include(parse_version.cmake)
+-set(GLSLANG_CHANGES_FILE      "${CMAKE_CURRENT_SOURCE_DIR}/CHANGES.md")
+ set(GLSLANG_BUILD_INFO_H_TMPL "${CMAKE_CURRENT_SOURCE_DIR}/build_info.h.tmpl")
+ set(GLSLANG_BUILD_INFO_H      "${GLSLANG_GENERATED_INCLUDEDIR}/glslang/build_info.h")
+ 
+-parse_version(${GLSLANG_CHANGES_FILE} GLSLANG)
++string(REPLACE "." ";" GLSLANG_VERSION_LIST "${GLSLANG_VERSION}")
++list(LENGTH GLSLANG_VERSION_LIST GLSLANG_VERSION_LENGTH)
++if(NOT GLSLANG_VERSION_LENGTH EQUAL 3)
++    message(FATAL_ERROR "GLSLANG_VERSION must be MAJOR.MINOR.PATCH, not '${GLSLANG_VERSION}'")
++endif()
++list(GET GLSLANG_VERSION_LIST 0 GLSLANG_VERSION_MAJOR)
++list(GET GLSLANG_VERSION_LIST 1 GLSLANG_VERSION_MINOR)
++list(GET GLSLANG_VERSION_LIST 2 GLSLANG_VERSION_PATCH)
+ 
+ function(configurate_version)
+     set(major ${GLSLANG_VERSION_MAJOR})

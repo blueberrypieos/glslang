@@ -1,0 +1,122 @@
+Description: Convert small floating-point constants with SmallFloat
+ debian/src/SPIRV/smallFloat.h converts a binary32 value to the 16-bit,
+ 8-bit, 6-bit and 4-bit formats and rounds toward zero.
+ A denormal binary32 value becomes zero with the same sign. A NaN becomes
+ a NaN in the formats that have one.
+Author: The Blueberry Pie OS Authors
+Forwarded: not-needed
+Last-Update: 2026-12-23
+---
+--- a/SPIRV/CMakeLists.txt
++++ b/SPIRV/CMakeLists.txt
+@@ -30,6 +30,8 @@
+ # LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
+ # ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ # POSSIBILITY OF SUCH DAMAGE.
++#
++# Modified 2026-12-23: lists debian/src/SPIRV/smallFloat.h.
+ 
+ set(SPIRV_SOURCES
+     ${CMAKE_CURRENT_SOURCE_DIR}/GlslangToSpv.cpp
+@@ -44,13 +46,12 @@ set(SPIRV_SOURCES
+     PARENT_SCOPE)
+ 
+ set(SPIRV_HEADERS
+-    ${CMAKE_CURRENT_SOURCE_DIR}/bitutils.h
+     ${CMAKE_CURRENT_SOURCE_DIR}/spirv.hpp11
+     ${CMAKE_CURRENT_SOURCE_DIR}/GLSL.std.450.h
+     ${CMAKE_CURRENT_SOURCE_DIR}/GLSL.ext.EXT.h
+     ${CMAKE_CURRENT_SOURCE_DIR}/GLSL.ext.KHR.h
+     ${CMAKE_CURRENT_SOURCE_DIR}/GlslangToSpv.h
+-    ${CMAKE_CURRENT_SOURCE_DIR}/hex_float.h
++    ${CMAKE_CURRENT_SOURCE_DIR}/../debian/src/SPIRV/smallFloat.h
+     ${CMAKE_CURRENT_SOURCE_DIR}/Logger.h
+     ${CMAKE_CURRENT_SOURCE_DIR}/SpvBuilder.h
+     ${CMAKE_CURRENT_SOURCE_DIR}/spvIR.h
+--- a/SPIRV/SpvBuilder.cpp
++++ b/SPIRV/SpvBuilder.cpp
+@@ -33,6 +33,8 @@
+ // LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
+ // ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+ // POSSIBILITY OF SUCH DAMAGE.
++//
++// Modified 2026-12-23: converts constants with SmallFloat.
+ 
+ //
+ // Helper for making SPIR-V IR.  Generally, this is documented in the header
+@@ -47,8 +49,9 @@
+ 
+ #include "SpvBuilder.h"
+ #include "spvUtil.h"
+-#include "hex_float.h"
++#include "../debian/src/SPIRV/smallFloat.h"
+ 
++#include <cmath>
+ #ifndef _WIN32
+     #include <cstdio>
+ #endif
+@@ -2116,11 +2119,7 @@ Id Builder::makeFloat16Constant(float f16, bool specConstant)
+     Op opcode = specConstant ? Op::OpSpecConstant : Op::OpConstant;
+     Id typeId = makeFloatType(16);
+ 
+-    spvutils::HexFloat<spvutils::FloatProxy<float>> fVal(f16);
+-    spvutils::HexFloat<spvutils::FloatProxy<spvutils::Float16>> f16Val(0);
+-    fVal.castTo(f16Val, spvutils::kRoundToZero);
+-
+-    unsigned value = f16Val.value().getAsFloat().get_value();
++    unsigned value = SmallFloat<5, 10>::fromFloat(f16);
+ 
+     // See if we already made it. Applies only to regular constants, because specialization constants
+     // must remain distinct for the purpose of applying a SpecId decoration.
+@@ -2178,16 +2177,12 @@ Id Builder::makeBFloat16Constant(float bf16, bool specConstant)
+     return resultId;
+ }
+ 
+-template <typename SpvUtilsType>
++template <typename SmallFloatType>
+ Id Builder::makeFloatConstantHelper(float f, Id typeId, bool specConstant)
+ {
+     Op opcode = specConstant ? Op::OpSpecConstant : Op::OpConstant;
+ 
+-    spvutils::HexFloat<spvutils::FloatProxy<float>> fVal(f);
+-    spvutils::HexFloat<spvutils::FloatProxy<SpvUtilsType>> smallFloatVal(0);
+-    fVal.castTo(smallFloatVal, spvutils::kRoundToZero);
+-
+-    unsigned value = smallFloatVal.value().getAsFloat().get_value();
++    unsigned value = SmallFloatType::fromFloat(f);
+ 
+     // See if we already made it. Applies only to regular constants, because specialization constants
+     // must remain distinct for the purpose of applying a SpecId decoration.
+@@ -2212,27 +2207,27 @@ Id Builder::makeFloatConstantHelper(float f, Id typeId, bool specConstant)
+ 
+ Id Builder::makeFloatE5M2Constant(float fe5m2, bool specConstant)
+ {
+-    return makeFloatConstantHelper<spvutils::FloatE5M2>(fe5m2, makeFloatE5M2Type(), specConstant);
++    return makeFloatConstantHelper<SmallFloat<5, 2>>(fe5m2, makeFloatE5M2Type(), specConstant);
+ }
+ 
+ Id Builder::makeFloatE4M3Constant(float fe4m3, bool specConstant)
+ {
+-    return makeFloatConstantHelper<spvutils::FloatE4M3>(fe4m3, makeFloatE4M3Type(), specConstant);
++    return makeFloatConstantHelper<SmallFloat<4, 3, SmallFloatSpecials::NaN>>(fe4m3, makeFloatE4M3Type(), specConstant);
+ }
+ 
+ Id Builder::makeFloatE2M1Constant(float fe2m1, bool specConstant)
+ {
+-    return makeFloatConstantHelper<spvutils::FloatE2M1>(fe2m1, makeFloatE2M1Type(), specConstant);
++    return makeFloatConstantHelper<SmallFloat<2, 1, SmallFloatSpecials::None>>(fe2m1, makeFloatE2M1Type(), specConstant);
+ }
+ 
+ Id Builder::makeFloatE3M2Constant(float fe3m2, bool specConstant)
+ {
+-    return makeFloatConstantHelper<spvutils::FloatE3M2>(fe3m2, makeFloatE3M2Type(), specConstant);
++    return makeFloatConstantHelper<SmallFloat<3, 2, SmallFloatSpecials::None>>(fe3m2, makeFloatE3M2Type(), specConstant);
+ }
+ 
+ Id Builder::makeFloatE2M3Constant(float fe2m3, bool specConstant)
+ {
+-    return makeFloatConstantHelper<spvutils::FloatE2M3>(fe2m3, makeFloatE2M3Type(), specConstant);
++    return makeFloatConstantHelper<SmallFloat<2, 3, SmallFloatSpecials::None>>(fe2m3, makeFloatE2M3Type(), specConstant);
+ }
+ 
+ Id Builder::makeFloatUE8M0Constant(float fue8m0, bool specConstant)
